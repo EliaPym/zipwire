@@ -12,7 +12,7 @@ export function parseSignal(data: string): SignalPayload | null {
    switch (msg.kind) {
       case "offer":
       case "answer":
-         return "sdp" in msg && typeof msg.sdp === "object"
+         return "sdp" in msg && typeof msg.sdp === "object" && msg.sdp !== null
             ? { kind: msg.kind, sdp: msg.sdp as RTCSessionDescriptionInit }
             : null;
       case "ice":

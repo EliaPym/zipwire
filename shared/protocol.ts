@@ -31,13 +31,13 @@ export function parseObject(data: string): Record<string, unknown> | null {
       return null;
    }
 
-   return typeof msg === "object" && msg !== null && "t" in msg ? msg : null;
+   return typeof msg === "object" && msg !== null ? (msg as Record<string, unknown>) : null;
 }
 
 export function parseClientMessage(data: string): ClientMessage | null {
    let msg = parseObject(data);
 
-   if (!msg) return null;
+   if (!msg || !("t" in msg)) return null;
 
    switch (msg.t) {
       case "create":
@@ -55,7 +55,7 @@ export function parseClientMessage(data: string): ClientMessage | null {
 export function parseServerMessage(data: string): ServerMessage | null {
    let msg = parseObject(data);
 
-   if (!msg) return null;
+   if (!msg || !("t" in msg)) return null;
 
    switch (msg.t) {
       case "created":

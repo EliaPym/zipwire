@@ -52,7 +52,7 @@ export type Payload =
 export function parsePayload(data: string): Payload | null {
    let msg = parseObject(data);
 
-   if (!msg) return null;
+   if (!msg || !("t" in msg)) return null;
 
    switch (msg.t) {
       case "manifest":
