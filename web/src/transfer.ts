@@ -9,7 +9,7 @@ const LOW_WATER = 1024 * 1024;
 export const chunkCount = (size: number) => Math.ceil(size / CHUNK_SIZE);
 
 type ManifestFileData = {
-   id: number;
+   fileID: number;
    name: string;
    size: number;
    type: string;
@@ -37,14 +37,18 @@ function isFileData(data: unknown): data is ManifestFileData {
 }
 
 function isFilesData(x: unknown): x is ManifestFileData[] {
-   return Array.isArray(x) && x.every(isFileData) && new Set(x.map((f) => f.id)).size === x.length;
+   return (
+      Array.isArray(x) && x.every(isFileData) && new Set(x.map((f) => f.fileID)).size === x.length
+   );
 }
 
 export type Payload =
-   | { t: "manifest"; id: number; files: ManifestFileData[]; chunkSize: number }
+   | { t: "manifest"; transferID: number; files: ManifestFileData[]; chunkSize: number }
    | { t: "accept"; fileIDs: number[] }
    | { t: "file-end"; fileID: number; chunks: number }
    | { t: "file-ok"; fileID: number };
+
+export type Manifest = Extract<Payload, { t: "manifest" }>;
 
 export function parsePayload(data: string): Payload | null {
    let msg = parseObject(data);
@@ -56,7 +60,7 @@ export function parsePayload(data: string): Payload | null {
          return typeof msg.id === "number" &&
             isFilesData(msg.files) &&
             typeof msg.chunkSize === "number"
-            ? { t: msg.t, id: msg.id, files: msg.files, chunkSize: msg.chunkSize }
+            ? { t: msg.t, transferID: msg.id, files: msg.files, chunkSize: msg.chunkSize }
             : null;
       case "accept":
          return Array.isArray(msg.fileIDs) && msg.fileIDs.every(isID)
@@ -73,17 +77,16 @@ export function parsePayload(data: string): Payload | null {
    }
 }
 
-export function createManifest(files: File[]): Extract<Payload, { t: "manifest" }> {
-   const mfd: ManifestFileData[] = files.map((f, i) => ({
-      id: i,
-      name: f.name,
-      size: f.size,
-      type: f.type
-   }));
+export function createManifest(files: File[]): Manifest {
    return {
       t: "manifest",
-      id: 0,
-      files: mfd,
+      transferID: 0,
+      files: files.map((f, i) => ({
+         fileID: i,
+         name: f.name,
+         size: f.size,
+         type: f.type
+      })),
       chunkSize: CHUNK_SIZE
    };
 }
@@ -145,11 +148,16 @@ export function unchunk(
 ): Blob | null {
    const parts: Uint8Array<ArrayBuffer>[] = [];
    for (const msg of messages) {
-      const c = unframe(msg);
-      if (!c || c.fileID !== file.id || c.index !== parts.length) return null;
-      parts.push(c.payload);
+      const chunk = unframe(msg);
+      if (!chunk || chunk.fileID !== file.fileID || chunk.index !== parts.length) return null;
+      parts.push(chunk.payload);
    }
    const bytes = parts.reduce((n, p) => n + p.byteLength, 0);
    if (parts.length !== count || bytes !== file.size) return null;
    return new Blob(parts, { type: file.type });
+}
+
+export function safeName(name: unknown): string {
+   if (typeof name !== "string") return "download";
+   return name.replace(/[\\/\p{Cc}]/gu, "_").slice(0, 200) || "download";
 }

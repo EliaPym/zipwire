@@ -41,7 +41,7 @@ test.each([
 
    expect(parsePayload(sent.pop() as string)).toEqual({ t: "file-end", fileID: 0, chunks });
    const messages = sent.map((m) => (m as Uint8Array<ArrayBuffer>).buffer);
-   const blob = unchunk(messages, { id: 0, name: "a.bin", size, type: "" }, chunks);
+   const blob = unchunk(messages, { fileID: 0, name: "a.bin", size, type: "" }, chunks);
    expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(bytes);
 });
 
@@ -51,7 +51,7 @@ test("unchunk rejects chunks out of order, missing, from another file or the wro
    expect(unchunk(msgs, file, 2)).not.toBeNull();
    expect(unchunk([msgs[1], msgs[0]], file, 2)).toBeNull();
    expect(unchunk([msgs[0]], file, 2)).toBeNull();
-   expect(unchunk(msgs, { ...file, id: 1 }, 2)).toBeNull();
+   expect(unchunk(msgs, { ...file, fileID: 1 }, 2)).toBeNull();
    expect(unchunk(msgs, { ...file, size: 3 }, 2)).toBeNull();
 });
 
@@ -73,7 +73,7 @@ test("parsePayload accepts the manifest createManifest builds", () => {
       new File(["ab"], "a.txt", { type: "text/plain" }),
       new File([], "b")
    ]);
-   expect(manifest.files.map((f) => f.id)).toEqual([0, 1]);
+   expect(manifest.files.map((f) => f.fileID)).toEqual([0, 1]);
    expect(parsePayload(JSON.stringify(manifest))).toEqual(manifest);
 });
 

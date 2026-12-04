@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { parseServerMessage, type ClientMessage } from "../../shared/protocol";
 import { parseSignal, type SignalPayload } from "./signal";
-import { createManifest, parsePayload, sendChunks, unchunk, type Payload } from "./transfer";
+import {
+   createManifest,
+   parsePayload,
+   safeName,
+   sendChunks,
+   unchunk,
+   type Manifest
+} from "./transfer";
 
 const fragment: string = location.hash.slice(1);
 const isHost: boolean = fragment === "";
@@ -16,15 +23,10 @@ function App() {
       name: string;
    } | null>(null);
    const channelRef = useRef<RTCDataChannel | null>(null);
-   const fileRef = useRef<File[]>([]);
+   const offeredRef = useRef<File[]>([]);
 
-   type ManifestPayload = Extract<Payload, { t: "manifest" }>;
+   type ManifestPayload = Manifest;
    const [manifest, setManifest] = useState<ManifestPayload>();
-
-   function safeName(name: unknown): string {
-      if (typeof name !== "string") return "download";
-      return name.replace(/[\\/\p{Cc}]/gu, "_").slice(0, 200) || "download";
-   }
 
    useEffect(() => {
       const roomID: string = isHost ? crypto.randomUUID() : fragment;
@@ -59,7 +61,7 @@ function App() {
                      // todo
                      case "file-end":
                         if (!("fileID" in d) || !("chunks" in d)) break;
-                        const file = expected.find((f) => f.id === d.fileID);
+                        const file = expected.find((f) => f.fileID === d.fileID);
                         const blob = file && unchunk(received, file, d.chunks);
                         received = [];
                         if (!file || !blob) {
@@ -109,8 +111,8 @@ function App() {
                   const d = typeof msg.data === "string" ? parsePayload(msg.data) : null;
                   switch (d?.t) {
                      case "accept":
-                        const offered = fileRef.current;
-                        fileRef.current = [];
+                        const offered = offeredRef.current;
+                        offeredRef.current = [];
                         setStatus("Sending files");
                         try {
                            for (const id of d.fileIDs) {
@@ -191,7 +193,7 @@ function App() {
                value="Confirm"
                onClick={() => {
                   if (manifest) {
-                     fileRef.current = files;
+                     offeredRef.current = files;
                      channelRef.current?.send(JSON.stringify(manifest));
                      setStatus("Awaiting peer confirmation");
                   } else setStatus("Manifest error");
@@ -204,16 +206,16 @@ function App() {
                   type="button"
                   value="Start Download"
                   onClick={() => {
-                     const fileIDs: number[] = manifest.files.map((f) => f.id);
+                     const fileIDs: number[] = manifest.files.map((f) => f.fileID);
                      channelRef.current?.send(JSON.stringify({ t: "accept", fileIDs: fileIDs }));
                   }}
                />
-               <p>Transfer ID: {manifest.id}</p>
+               <p>Transfer ID: {manifest.transferID}</p>
                <p>Number of files: {manifest.files.length}</p>
                <p>Files (name | type | size):</p>
                {manifest.files.map(function (f, i) {
                   return (
-                     <ul key={f.id}>
+                     <ul key={f.fileID}>
                         {++i}. {f.name} | {f.type} | {f.size}
                      </ul>
                   );
