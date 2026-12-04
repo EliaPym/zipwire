@@ -79,8 +79,6 @@ test("parsePayload accepts the manifest createManifest builds", () => {
 
 test.each([
    { t: "accept", fileIDs: [0, 1] },
-   { t: "reject" },
-   { t: "abort" },
    { t: "file-end", fileID: 0, chunks: 2 },
    { t: "file-ok", fileID: 0xffffffff }
 ])("parsePayload accepts %j", (msg) => {

@@ -42,12 +42,9 @@ function isFilesData(x: unknown): x is ManifestFileData[] {
 
 export type Payload =
    | { t: "manifest"; id: number; files: ManifestFileData[]; chunkSize: number }
-   | { t: "metadata"; name: string; size: number }
    | { t: "accept"; fileIDs: number[] }
-   | { t: "reject" }
    | { t: "file-end"; fileID: number; chunks: number }
-   | { t: "file-ok"; fileID: number }
-   | { t: "abort" };
+   | { t: "file-ok"; fileID: number };
 
 export function parsePayload(data: string): Payload | null {
    let msg = parseObject(data);
@@ -66,15 +63,6 @@ export function parsePayload(data: string): Payload | null {
          )
             return { t: msg.t, id: msg.id, files: msg.files, chunkSize: msg.chunkSize };
          return null;
-      case "metadata":
-         if (
-            "name" in msg &&
-            typeof msg.name === "string" &&
-            "size" in msg &&
-            typeof msg.size === "number"
-         )
-            return { t: msg.t, name: msg.name, size: msg.size };
-         return null;
       case "accept":
          return "fileIDs" in msg && Array.isArray(msg.fileIDs) && msg.fileIDs.every(isID)
             ? { t: msg.t, fileIDs: msg.fileIDs }
@@ -88,9 +76,6 @@ export function parsePayload(data: string): Payload | null {
             : null;
       case "file-ok":
          return "fileID" in msg && isID(msg.fileID) ? { t: msg.t, fileID: msg.fileID } : null;
-      case "reject":
-      case "abort":
-         return { t: msg.t };
       default:
          return null;
    }

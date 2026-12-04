@@ -55,11 +55,6 @@ function App() {
                         expected = d.files;
                         setStatus(`Manifest received.`);
                         break;
-                     case "metadata":
-                        setStatus(`File: ${d.name}, ${d.size}`);
-                        break;
-                     case "abort":
-                     // todo
                      case "file-ok":
                      // todo
                      case "file-end":
@@ -124,9 +119,6 @@ function App() {
                         } catch (err) {
                            setStatus(`Send failed: ${err instanceof Error ? err.message : err}`);
                         }
-                        break;
-                     case "reject":
-                        setStatus("Peer rejected transfer");
                         break;
                      default:
                         break;
