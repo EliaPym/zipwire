@@ -53,25 +53,17 @@ export function parsePayload(data: string): Payload | null {
 
    switch (msg.t) {
       case "manifest":
-         if (
-            "id" in msg &&
-            typeof msg.id === "number" &&
-            "files" in msg &&
+         return typeof msg.id === "number" &&
             isFilesData(msg.files) &&
-            "chunkSize" in msg &&
             typeof msg.chunkSize === "number"
-         )
-            return { t: msg.t, id: msg.id, files: msg.files, chunkSize: msg.chunkSize };
-         return null;
+            ? { t: msg.t, id: msg.id, files: msg.files, chunkSize: msg.chunkSize }
+            : null;
       case "accept":
-         return "fileIDs" in msg && Array.isArray(msg.fileIDs) && msg.fileIDs.every(isID)
+         return Array.isArray(msg.fileIDs) && msg.fileIDs.every(isID)
             ? { t: msg.t, fileIDs: msg.fileIDs }
             : null;
       case "file-end":
-         return "fileID" in msg &&
-            isID(msg.fileID) &&
-            "chunks" in msg &&
-            typeof msg.chunks === "number"
+         return isID(msg.fileID) && typeof msg.chunks === "number"
             ? { t: msg.t, fileID: msg.fileID, chunks: msg.chunks }
             : null;
       case "file-ok":
