@@ -24,8 +24,8 @@ function isFileData(data: unknown): data is ManifestFileData {
    if (typeof data !== "object" || data === null) return false;
 
    return (
-      "id" in data &&
-      isID(data.id) &&
+      "fileID" in data &&
+      isID(data.fileID) &&
       "name" in data &&
       typeof data.name === "string" &&
       "size" in data &&
@@ -50,17 +50,17 @@ export type Payload =
 
 export type Manifest = Extract<Payload, { t: "manifest" }>;
 
-export function parsePayload(data: string): Payload | null {
+export function parsePayload(data: string): Payload | null | String {
    let msg = parseObject(data);
 
    if (!msg || !("t" in msg)) return null;
 
    switch (msg.t) {
       case "manifest":
-         return typeof msg.id === "number" &&
+         return typeof msg.transferID === "number" &&
             isFilesData(msg.files) &&
             typeof msg.chunkSize === "number"
-            ? { t: msg.t, transferID: msg.id, files: msg.files, chunkSize: msg.chunkSize }
+            ? { t: msg.t, transferID: msg.transferID, files: msg.files, chunkSize: msg.chunkSize }
             : null;
       case "accept":
          return Array.isArray(msg.fileIDs) && msg.fileIDs.every(isID)
