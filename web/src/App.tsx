@@ -25,8 +25,9 @@ function App() {
    const channelRef = useRef<RTCDataChannel | null>(null);
    const offeredRef = useRef<File[]>([]);
 
-   type ManifestPayload = Manifest;
-   const [manifest, setManifest] = useState<ManifestPayload>();
+   const [manifest, setManifest] = useState<Manifest>();
+
+   const [progress, setProgress] = useState<Number>();
 
    useEffect(() => {
       const roomID: string = isHost ? crypto.randomUUID() : fragment;
@@ -46,7 +47,7 @@ function App() {
             channelRef.current = channel;
             channel.addEventListener("open", () => setStatus("Channel open"));
             channel.binaryType = "arraybuffer";
-            let expected: ManifestPayload["files"] = [];
+            let expected: Manifest["files"] = [];
             let received: ArrayBuffer[] = [];
             channel.addEventListener("message", (msg) => {
                if (typeof msg.data === "string") {
@@ -116,7 +117,8 @@ function App() {
                         setStatus("Sending files");
                         try {
                            for (const id of d.fileIDs) {
-                              if (offered[id]) await sendChunks(channel, offered[id], id, () => {});
+                              if (offered[id])
+                                 await sendChunks(channel, offered[id], id, setProgress);
                            }
                         } catch (err) {
                            setStatus(`Send failed: ${err instanceof Error ? err.message : err}`);
@@ -187,18 +189,29 @@ function App() {
                }}
             />
          )}
-         {files !== undefined && (
-            <input
-               type="button"
-               value="Confirm"
-               onClick={() => {
-                  if (manifest) {
-                     offeredRef.current = files;
-                     channelRef.current?.send(JSON.stringify(manifest));
-                     setStatus("Awaiting peer confirmation");
-                  } else setStatus("Manifest error");
-               }}
-            />
+         {files !== undefined && isHost && (
+            <div>
+               <input
+                  type="button"
+                  value="Confirm"
+                  onClick={() => {
+                     if (manifest) {
+                        offeredRef.current = files;
+                        channelRef.current?.send(JSON.stringify(manifest));
+                        setStatus("Awaiting peer confirmation");
+                     } else setStatus("Manifest error");
+                  }}
+               />
+               <p>
+                  Progress:
+                  <br />[
+                  {"▮".repeat(progress !== undefined ? Math.round(progress.valueOf() * 10) : 0)}
+                  {"▯".repeat(
+                     progress !== undefined ? 10 - Math.round(progress.valueOf() * 10) : 10
+                  )}
+                  ] {progress !== undefined ? Math.round(progress.valueOf() * 100) : 0}%
+               </p>
+            </div>
          )}
          {!isHost && manifest !== undefined && (
             <div>

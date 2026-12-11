@@ -135,7 +135,7 @@ export async function sendChunks(
       const offset = i * CHUNK_SIZE;
       const payload = await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
       channel.send(frame(fileID, i, payload));
-      onProgress(offset + payload.byteLength);
+      onProgress((offset + payload.byteLength) / file.size);
    }
    const end: Payload = { t: "file-end", fileID: fileID, chunks };
    channel.send(JSON.stringify(end));
