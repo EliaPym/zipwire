@@ -46,7 +46,7 @@ test.each([
 });
 
 test("unchunk rejects chunks out of order, missing, from another file or the wrong total", () => {
-   const file = { id: 0, name: "a.bin", size: 2, type: "" };
+   const file = { fileID: 0, name: "a.bin", size: 2, type: "" };
    const msgs = [0, 1].map((i) => frame(0, i, new Uint8Array([i]).buffer).buffer);
    expect(unchunk(msgs, file, 2)).not.toBeNull();
    expect(unchunk([msgs[1], msgs[0]], file, 2)).toBeNull();
