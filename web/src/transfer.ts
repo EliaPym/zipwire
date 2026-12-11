@@ -50,7 +50,7 @@ export type Payload =
 
 export type Manifest = Extract<Payload, { t: "manifest" }>;
 
-export function parsePayload(data: string): Payload | null | String {
+export function parsePayload(data: string): Payload | null {
    let msg = parseObject(data);
 
    if (!msg || !("t" in msg)) return null;
