@@ -7,6 +7,7 @@ import {
    safeName,
    sendChunks,
    unchunk,
+   unframe,
    type Manifest
 } from "./transfer";
 
@@ -27,7 +28,8 @@ function App() {
 
    const [manifest, setManifest] = useState<Manifest>();
 
-   const [progress, setProgress] = useState<Number>();
+   const [progress, setProgress] = useState<number>();
+   const [showProgress, setShowProgress] = useState<boolean>(false);
 
    useEffect(() => {
       const roomID: string = isHost ? crypto.randomUUID() : fragment;
@@ -49,6 +51,9 @@ function App() {
             channel.binaryType = "arraybuffer";
             let expected: Manifest["files"] = [];
             let received: ArrayBuffer[] = [];
+            let totalBytes: number = 0;
+            let receivedBytes: number = 0;
+            const receivedIndexes = new Map<number, Set<number>>();
             channel.addEventListener("message", (msg) => {
                if (typeof msg.data === "string") {
                   let d = parsePayload(msg.data);
@@ -57,6 +62,10 @@ function App() {
                         setManifest(d);
                         expected = d.files;
                         setStatus(`Manifest received.`);
+                        totalBytes = d.files.reduce((total, file) => total + file.size, 0);
+                        receivedBytes = 0;
+                        receivedIndexes.clear();
+                        setProgress(totalBytes === 0 ? 1 : 0);
                         break;
                      case "file-ok":
                      // todo
@@ -75,7 +84,22 @@ function App() {
                      default:
                         break;
                   }
-               } else received.push(msg.data);
+               } else {
+                  const chunk = unframe(msg.data);
+                  if (!chunk) return;
+                  const file = expected.find((item) => item.fileID === chunk.fileID);
+                  if (!file) return;
+                  let indexes = receivedIndexes.get(chunk.fileID);
+                  if (!indexes) {
+                     indexes = new Set<number>();
+                     receivedIndexes.set(chunk.fileID, indexes);
+                  }
+                  if (indexes.has(chunk.index)) return;
+                  indexes.add(chunk.index);
+                  received.push(msg.data);
+                  receivedBytes += chunk.payload.byteLength;
+                  setProgress(totalBytes === 0 ? 1 : Math.min(receivedBytes / totalBytes, 1));
+               }
             });
          });
       }
@@ -195,6 +219,7 @@ function App() {
                   type="button"
                   value="Confirm"
                   onClick={() => {
+                     setShowProgress(true);
                      if (manifest) {
                         offeredRef.current = files;
                         channelRef.current?.send(JSON.stringify(manifest));
@@ -202,15 +227,6 @@ function App() {
                      } else setStatus("Manifest error");
                   }}
                />
-               <p>
-                  Progress:
-                  <br />[
-                  {"▮".repeat(progress !== undefined ? Math.round(progress.valueOf() * 10) : 0)}
-                  {"▯".repeat(
-                     progress !== undefined ? 10 - Math.round(progress.valueOf() * 10) : 10
-                  )}
-                  ] {progress !== undefined ? Math.round(progress.valueOf() * 100) : 0}%
-               </p>
             </div>
          )}
          {!isHost && manifest !== undefined && (
@@ -219,6 +235,7 @@ function App() {
                   type="button"
                   value="Start Download"
                   onClick={() => {
+                     setShowProgress(true);
                      const fileIDs: number[] = manifest.files.map((f) => f.fileID);
                      channelRef.current?.send(JSON.stringify({ t: "accept", fileIDs: fileIDs }));
                   }}
@@ -234,6 +251,15 @@ function App() {
                   );
                })}
             </div>
+         )}
+         {showProgress && (
+            <p>
+               Progress:
+               <br />[{"▮".repeat(progress !== undefined ? Math.round(progress.valueOf() * 10) : 0)}
+               {"▯".repeat(
+                  progress !== undefined ? 10 - Math.round(progress.valueOf() * 10) : 10
+               )}] {progress !== undefined ? Math.round(progress.valueOf() * 100) : 0}%
+            </p>
          )}
          {download && (
             <a href={download.url} download={download.name}>
