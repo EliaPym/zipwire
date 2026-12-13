@@ -17,6 +17,8 @@ const isHost: boolean = fragment === "";
 
 function App() {
    const [status, setStatus] = useState("Connecting...");
+   const [roomLink, setRoomLink] = useState<string>();
+   const [copiedButtonText, setCopiedButtonText] = useState<string>("Copy to clipboard");
 
    const [files, setFiles] = useState<File[]>();
 
@@ -102,7 +104,9 @@ function App() {
 
          switch (msg.t) {
             case "created": {
-               setStatus(`Room created: ${location.origin}/#${roomID}`);
+               const link = `${location.origin}/#${roomID}`;
+               setRoomLink(link);
+               setStatus(`Room created: ${link}`);
                break;
             }
             case "joined": {
@@ -183,7 +187,19 @@ function App() {
    return (
       <>
          <h1>zipwire</h1>
-         <p>{status}</p>
+         <p>
+            {status}{" "}
+            {(roomLink !== undefined || roomLink !== "") && isHost && (
+               <input
+                  type="button"
+                  value={copiedButtonText}
+                  onClick={() => {
+                     navigator.clipboard.writeText(roomLink ? roomLink : "");
+                     setCopiedButtonText("Copied!");
+                  }}
+               />
+            )}
+         </p>
          {isHost && (
             <input
                type="file"
