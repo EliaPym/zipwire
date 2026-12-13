@@ -7,6 +7,8 @@ import {
    safeName,
    sendChunks,
    unchunk,
+   unframe,
+   chunkCount,
    type Manifest
 } from "./transfer";
 
@@ -27,7 +29,8 @@ function App() {
 
    const [manifest, setManifest] = useState<Manifest>();
 
-   const [progress, setProgress] = useState<Number>();
+   const progressStep: number = 10;
+   const [progress, setProgress] = useState<number>();
 
    useEffect(() => {
       const roomID: string = isHost ? crypto.randomUUID() : fragment;
@@ -75,7 +78,12 @@ function App() {
                      default:
                         break;
                   }
-               } else received.push(msg.data);
+               } else {
+                  received.push(msg.data);
+                  const file = expected.find((f) => f.fileID === unframe(msg.data)?.fileID);
+                  if (file !== undefined)
+                     setProgress(Math.min(1, received.length / chunkCount(file.size)));
+               }
             });
          });
       }
@@ -202,15 +210,6 @@ function App() {
                      } else setStatus("Manifest error");
                   }}
                />
-               <p>
-                  Progress:
-                  <br />[
-                  {"▮".repeat(progress !== undefined ? Math.round(progress.valueOf() * 10) : 0)}
-                  {"▯".repeat(
-                     progress !== undefined ? 10 - Math.round(progress.valueOf() * 10) : 10
-                  )}
-                  ] {progress !== undefined ? Math.round(progress.valueOf() * 100) : 0}%
-               </p>
             </div>
          )}
          {!isHost && manifest !== undefined && (
@@ -234,6 +233,14 @@ function App() {
                   );
                })}
             </div>
+         )}
+         {progress !== undefined && (
+            <p>
+               Progress:
+               <br />[{"▮".repeat(Math.round(progress * progressStep))}
+               {"▯".repeat(progressStep - Math.round(progress * progressStep))}]{" "}
+               {Math.round(progress * 100)}%
+            </p>
          )}
          {download && (
             <a href={download.url} download={download.name}>
