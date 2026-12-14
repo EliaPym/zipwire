@@ -1,8 +1,5 @@
 import { WebSocketServer, WebSocket, type RawData } from "ws";
-import {
-   parseClientMessage,
-   type ServerMessage,
-} from "../../shared/protocol.ts";
+import { parseClientMessage, type ServerMessage } from "../../shared/protocol.ts";
 
 type Room = { host: WebSocket; receiver?: WebSocket };
 
@@ -39,8 +36,7 @@ wss.on("connection", (ws: WebSocket) => {
 
       switch (msg.t) {
          case "create": {
-            if (rooms.has(msg.room))
-               return send(ws, { t: "error", code: "room-exists" });
+            if (rooms.has(msg.room)) return send(ws, { t: "error", code: "room-exists" });
             rooms.set(msg.room, { host: ws });
             roomID = msg.room;
             return send(ws, { t: "created" });
@@ -48,22 +44,16 @@ wss.on("connection", (ws: WebSocket) => {
          case "join": {
             const room: Room | undefined = rooms.get(msg.room);
             if (!room) return send(ws, { t: "error", code: "no-room" });
-            if (room.receiver !== undefined)
-               return send(ws, { t: "error", code: "room-full" });
+            if (room.receiver !== undefined) return send(ws, { t: "error", code: "room-full" });
             room.receiver = ws;
             roomID = msg.room;
             send(ws, { t: "joined" });
             return send(room.host, { t: "peer-joined" });
          }
          case "signal": {
-            const room: Room | undefined = roomID
-               ? rooms.get(roomID)
-               : undefined;
-            const otherPeer: WebSocket | undefined = room
-               ? otherMember(room, ws)
-               : undefined;
-            if (!otherPeer)
-               return send(ws, { t: "error", code: "bad-message" });
+            const room: Room | undefined = roomID ? rooms.get(roomID) : undefined;
+            const otherPeer: WebSocket | undefined = room ? otherMember(room, ws) : undefined;
+            if (!otherPeer) return send(ws, { t: "error", code: "bad-message" });
             return send(otherPeer, msg);
          }
       }
@@ -73,9 +63,7 @@ wss.on("connection", (ws: WebSocket) => {
       if (roomID === undefined) return;
       const room = rooms.get(roomID);
       if (!room || (room.host !== ws && room.receiver !== ws)) return;
-      const otherPeer: WebSocket | undefined = room
-         ? otherMember(room, ws)
-         : undefined;
+      const otherPeer: WebSocket | undefined = otherMember(room, ws);
       if (otherPeer) send(otherPeer, { t: "peer-left" });
       rooms.delete(roomID);
       console.log(`Room ${roomID.slice(0, 8)} closed (${rooms.size}) open`);

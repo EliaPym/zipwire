@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import "./App.css";
 import { parseServerMessage, type ClientMessage } from "../../shared/protocol";
 import { parseSignal, type SignalPayload } from "./signal";
-import { createManifest, parsePayload, sendChunks, unchunk, type Payload } from "./transfer";
+import {
+   createManifest,
+   parsePayload,
+   safeName,
+   sendChunks,
+   unchunk,
+   unframe,
+   chunkCount,
+   type Manifest
+} from "./transfer";
 
 const fragment: string = location.hash.slice(1);
 const isHost: boolean = fragment === "";
 
 function App() {
    const [status, setStatus] = useState("Connecting...");
+   const [roomLink, setRoomLink] = useState<string>();
+   const [copiedButtonText, setCopiedButtonText] = useState<string>("Copy to clipboard");
 
    const [files, setFiles] = useState<File[]>();
 
@@ -17,15 +27,12 @@ function App() {
       name: string;
    } | null>(null);
    const channelRef = useRef<RTCDataChannel | null>(null);
-   const fileRef = useRef<File[]>([]);
+   const offeredRef = useRef<File[]>([]);
 
-   type ManifestPayload = Extract<Payload, { t: "manifest" }>;
-   const [manifest, setManifest] = useState<ManifestPayload>();
+   const [manifest, setManifest] = useState<Manifest>();
 
-   function safeName(name: unknown): string {
-      if (typeof name !== "string") return "download";
-      return name.replace(/[\\/\p{Cc}]/gu, "_").slice(0, 200) || "download";
-   }
+   const progressStep: number = 10;
+   const [progress, setProgress] = useState<number>();
 
    useEffect(() => {
       const roomID: string = isHost ? crypto.randomUUID() : fragment;
@@ -45,33 +52,22 @@ function App() {
             channelRef.current = channel;
             channel.addEventListener("open", () => setStatus("Channel open"));
             channel.binaryType = "arraybuffer";
-            let expected: ManifestPayload["files"] = [];
+            let expected: Manifest["files"] = [];
             let received: ArrayBuffer[] = [];
             channel.addEventListener("message", (msg) => {
                if (typeof msg.data === "string") {
                   let d = parsePayload(msg.data);
                   switch (d?.t) {
                      case "manifest":
-                        let m: Payload | null = parsePayload(msg.data);
-                        if (!m || m.t !== "manifest") {
-                           setStatus("Error with manifest");
-                           channelRef.current?.send(JSON.stringify({ t: "reject" }));
-                           break;
-                        }
-                        setManifest(m);
-                        expected = m.files;
+                        setManifest(d);
+                        expected = d.files;
                         setStatus(`Manifest received.`);
                         break;
-                     case "metadata":
-                        setStatus(`File: ${d.name}, ${d.size}`);
-                        break;
-                     case "abort":
-                     // todo
                      case "file-ok":
                      // todo
                      case "file-end":
                         if (!("fileID" in d) || !("chunks" in d)) break;
-                        const file = expected.find((f) => f.id === d.fileID);
+                        const file = expected.find((f) => f.fileID === d.fileID);
                         const blob = file && unchunk(received, file, d.chunks);
                         received = [];
                         if (!file || !blob) {
@@ -84,7 +80,12 @@ function App() {
                      default:
                         break;
                   }
-               } else received.push(msg.data);
+               } else {
+                  received.push(msg.data);
+                  const file = expected.find((f) => f.fileID === unframe(msg.data)?.fileID);
+                  if (file !== undefined)
+                     setProgress(Math.min(1, received.length / chunkCount(file.size)));
+               }
             });
          });
       }
@@ -103,7 +104,9 @@ function App() {
 
          switch (msg.t) {
             case "created": {
-               setStatus(`Room created: ${location.origin}/#${roomID}`);
+               const link = `${location.origin}/#${roomID}`;
+               setRoomLink(link);
+               setStatus(`Room created: ${link}`);
                break;
             }
             case "joined": {
@@ -121,19 +124,17 @@ function App() {
                   const d = typeof msg.data === "string" ? parsePayload(msg.data) : null;
                   switch (d?.t) {
                      case "accept":
-                        const offered = fileRef.current;
-                        fileRef.current = [];
+                        const offered = offeredRef.current;
+                        offeredRef.current = [];
                         setStatus("Sending files");
                         try {
                            for (const id of d.fileIDs) {
-                              if (offered[id]) await sendChunks(channel, offered[id], id, () => {});
+                              if (offered[id])
+                                 await sendChunks(channel, offered[id], id, setProgress);
                            }
                         } catch (err) {
                            setStatus(`Send failed: ${err instanceof Error ? err.message : err}`);
                         }
-                        break;
-                     case "reject":
-                        setStatus("Peer rejected transfer");
                         break;
                      default:
                         break;
@@ -186,7 +187,19 @@ function App() {
    return (
       <>
          <h1>zipwire</h1>
-         <p>{status}</p>
+         <p>
+            {status}{" "}
+            {(roomLink !== undefined || roomLink !== "") && isHost && (
+               <input
+                  type="button"
+                  value={copiedButtonText}
+                  onClick={() => {
+                     navigator.clipboard.writeText(roomLink ? roomLink : "");
+                     setCopiedButtonText("Copied!");
+                  }}
+               />
+            )}
+         </p>
          {isHost && (
             <input
                type="file"
@@ -200,18 +213,20 @@ function App() {
                }}
             />
          )}
-         {files !== undefined && (
-            <input
-               type="button"
-               value="Confirm"
-               onClick={() => {
-                  if (manifest) {
-                     fileRef.current = files;
-                     channelRef.current?.send(JSON.stringify(manifest));
-                     setStatus("Awaiting peer confirmation");
-                  } else setStatus("Manifest error");
-               }}
-            />
+         {files !== undefined && isHost && (
+            <div>
+               <input
+                  type="button"
+                  value="Confirm"
+                  onClick={() => {
+                     if (manifest) {
+                        offeredRef.current = files;
+                        channelRef.current?.send(JSON.stringify(manifest));
+                        setStatus("Awaiting peer confirmation");
+                     } else setStatus("Manifest error");
+                  }}
+               />
+            </div>
          )}
          {!isHost && manifest !== undefined && (
             <div>
@@ -219,24 +234,29 @@ function App() {
                   type="button"
                   value="Start Download"
                   onClick={() => {
-                     const fileIDs: number[] = [];
-                     manifest.files.forEach(function (f) {
-                        fileIDs.push(f.id);
-                     });
+                     const fileIDs: number[] = manifest.files.map((f) => f.fileID);
                      channelRef.current?.send(JSON.stringify({ t: "accept", fileIDs: fileIDs }));
                   }}
                />
-               <p>Transfer ID: {manifest.id}</p>
+               <p>Transfer ID: {manifest.transferID}</p>
                <p>Number of files: {manifest.files.length}</p>
                <p>Files (name | type | size):</p>
                {manifest.files.map(function (f, i) {
                   return (
-                     <ul key={f.id}>
+                     <ul key={f.fileID}>
                         {++i}. {f.name} | {f.type} | {f.size}
                      </ul>
                   );
                })}
             </div>
+         )}
+         {progress !== undefined && (
+            <p>
+               Progress:
+               <br />[{"▮".repeat(Math.round(progress * progressStep))}
+               {"▯".repeat(progressStep - Math.round(progress * progressStep))}]{" "}
+               {Math.round(progress * 100)}%
+            </p>
          )}
          {download && (
             <a href={download.url} download={download.name}>

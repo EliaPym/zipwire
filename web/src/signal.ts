@@ -1,30 +1,24 @@
+import { parseObject } from "../../shared/protocol.ts";
+
 export type SignalPayload =
    | { kind: "offer" | "answer"; sdp: RTCSessionDescriptionInit }
    | { kind: "ice"; candidate: RTCIceCandidateInit };
 
 export function parseSignal(data: string): SignalPayload | null {
-   let p: unknown;
-   try {
-      p = JSON.parse(data);
-   } catch {
-      return null;
-   }
+   let msg = parseObject(data);
 
-   if (typeof p !== "object" || p == null || !("kind" in p)) return null;
+   if (!msg) return null;
 
-   switch (p.kind) {
+   switch (msg.kind) {
       case "offer":
       case "answer":
-         if (!("sdp" in p) || typeof p.sdp !== "object") return null;
-         return { kind: p.kind, sdp: p.sdp as RTCSessionDescriptionInit };
+         return "sdp" in msg && typeof msg.sdp === "object" && msg.sdp !== null
+            ? { kind: msg.kind, sdp: msg.sdp as RTCSessionDescriptionInit }
+            : null;
       case "ice":
-         if (
-            !("candidate" in p) ||
-            typeof p.candidate !== "object" ||
-            p.candidate === null
-         )
-            return null;
-         return { kind: "ice", candidate: p.candidate as RTCIceCandidateInit };
+         return "candidate" in msg && typeof msg.candidate === "object" && msg.candidate !== null
+            ? { kind: "ice", candidate: msg.candidate as RTCIceCandidateInit }
+            : null;
       default:
          return null;
    }

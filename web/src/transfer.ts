@@ -1,3 +1,5 @@
+import { parseObject } from "../../shared/protocol.ts";
+
 export const CHUNK_SIZE: number = 1024 * 64; // 64 KiB chunk size
 const HEADER_SIZE: number = Uint32Array.BYTES_PER_ELEMENT * 2; // 8-byte header
 
@@ -7,7 +9,7 @@ const LOW_WATER = 1024 * 1024;
 export const chunkCount = (size: number) => Math.ceil(size / CHUNK_SIZE);
 
 type ManifestFileData = {
-   id: number;
+   fileID: number;
    name: string;
    size: number;
    type: string;
@@ -21,9 +23,9 @@ function isID(x: unknown): x is number {
 function isFileData(data: unknown): data is ManifestFileData {
    if (typeof data !== "object" || data === null) return false;
 
-   if (
-      "id" in data &&
-      isID(data.id) &&
+   return (
+      "fileID" in data &&
+      isID(data.fileID) &&
       "name" in data &&
       typeof data.name === "string" &&
       "size" in data &&
@@ -31,97 +33,62 @@ function isFileData(data: unknown): data is ManifestFileData {
       data.size >= 0 &&
       "type" in data &&
       typeof data.type === "string"
-   )
-      return true;
-   return false;
+   );
 }
 
 function isFilesData(x: unknown): x is ManifestFileData[] {
-   if (x === null || !Array.isArray(x)) return false;
-   const files: ManifestFileData[] = [];
-   for (const item of x) {
-      if (!isFileData(item)) return false;
-      files.push(item);
-   }
-   const ids = new Set(files.map((f) => f.id));
-   return ids.size === files.length;
+   return (
+      Array.isArray(x) && x.every(isFileData) && new Set(x.map((f) => f.fileID)).size === x.length
+   );
 }
 
 export type Payload =
-   | { t: "manifest"; id: number; files: ManifestFileData[]; chunkSize: number }
-   | { t: "metadata"; name: string; size: number }
+   | { t: "manifest"; transferID: number; files: ManifestFileData[]; chunkSize: number }
    | { t: "accept"; fileIDs: number[] }
-   | { t: "reject" }
    | { t: "file-end"; fileID: number; chunks: number }
-   | { t: "file-ok"; fileID: number }
-   | { t: "abort" };
+   | { t: "file-ok"; fileID: number };
+
+export type Manifest = Extract<Payload, { t: "manifest" }>;
 
 export function parsePayload(data: string): Payload | null {
-   let p: unknown;
-   try {
-      p = JSON.parse(data);
-   } catch {
-      return null;
-   }
+   let msg = parseObject(data);
 
-   if (typeof p !== "object" || p === null || !("t" in p)) return null;
+   if (!msg || !("t" in msg)) return null;
 
-   switch (p.t) {
+   switch (msg.t) {
       case "manifest":
-         if (
-            !("id" in p) ||
-            typeof p.id !== "number" ||
-            !("files" in p) ||
-            !isFilesData(p.files) ||
-            !("chunkSize" in p) ||
-            typeof p.chunkSize !== "number"
-         )
-            return null;
-         return { t: p.t, id: p.id, files: p.files, chunkSize: p.chunkSize };
-      case "metadata":
-         if (
-            !("name" in p) ||
-            typeof p.name !== "string" ||
-            !("size" in p) ||
-            typeof p.size !== "number"
-         )
-            return null;
-         return { t: p.t, name: p.name, size: p.size };
+         return typeof msg.transferID === "number" &&
+            isFilesData(msg.files) &&
+            typeof msg.chunkSize === "number"
+            ? { t: msg.t, transferID: msg.transferID, files: msg.files, chunkSize: msg.chunkSize }
+            : null;
       case "accept":
-         if (!("fileIDs" in p) || !Array.isArray(p.fileIDs) || !p.fileIDs.every(isID)) return null;
-         return { t: p.t, fileIDs: p.fileIDs };
+         return Array.isArray(msg.fileIDs) && msg.fileIDs.every(isID)
+            ? { t: msg.t, fileIDs: msg.fileIDs }
+            : null;
       case "file-end":
-         if (
-            !("fileID" in p) ||
-            !isID(p.fileID) ||
-            !("chunks" in p) ||
-            typeof p.chunks !== "number"
-         )
-            return null;
-         return { t: p.t, fileID: p.fileID, chunks: p.chunks };
+         return isID(msg.fileID) && typeof msg.chunks === "number"
+            ? { t: msg.t, fileID: msg.fileID, chunks: msg.chunks }
+            : null;
       case "file-ok":
-         if (!("fileID" in p) || !isID(p.fileID)) return null;
-         return { t: p.t, fileID: p.fileID };
-      case "reject":
-      case "abort":
-         return { t: p.t };
+         return "fileID" in msg && isID(msg.fileID) ? { t: msg.t, fileID: msg.fileID } : null;
       default:
          return null;
    }
 }
 
-export function createManifest(files: File[]): Extract<Payload, { t: "manifest" }> {
-   const mfd: ManifestFileData[] = [];
-   files.forEach(function (f) {
-      mfd.push({ id: mfd.length, name: f.name, size: f.size, type: f.type });
-   });
-   let msg: Payload = {
+export function createManifest(files: File[]): Manifest {
+   return {
       t: "manifest",
-      id: 0,
-      files: mfd,
+      transferID: 0,
+      files: files.map((f, i) => ({
+         fileID: i,
+         name: f.name,
+         size: f.size,
+         type: f.type
+      })),
       chunkSize: CHUNK_SIZE
    };
-   return msg;
 }
 
 export function frame(fileID: number, index: number, payload: ArrayBuffer) {
@@ -168,7 +135,7 @@ export async function sendChunks(
       const offset = i * CHUNK_SIZE;
       const payload = await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
       channel.send(frame(fileID, i, payload));
-      onProgress(offset + payload.byteLength);
+      onProgress((offset + payload.byteLength) / file.size);
    }
    const end: Payload = { t: "file-end", fileID: fileID, chunks };
    channel.send(JSON.stringify(end));
@@ -181,11 +148,16 @@ export function unchunk(
 ): Blob | null {
    const parts: Uint8Array<ArrayBuffer>[] = [];
    for (const msg of messages) {
-      const c = unframe(msg);
-      if (!c || c.fileID !== file.id || c.index !== parts.length) return null;
-      parts.push(c.payload);
+      const chunk = unframe(msg);
+      if (!chunk || chunk.fileID !== file.fileID || chunk.index !== parts.length) return null;
+      parts.push(chunk.payload);
    }
    const bytes = parts.reduce((n, p) => n + p.byteLength, 0);
    if (parts.length !== count || bytes !== file.size) return null;
    return new Blob(parts, { type: file.type });
+}
+
+export function safeName(name: unknown): string {
+   if (typeof name !== "string") return "download";
+   return name.replace(/[\\/\p{Cc}]/gu, "_").slice(0, 200) || "download";
 }
