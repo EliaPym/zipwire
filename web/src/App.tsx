@@ -22,10 +22,12 @@ function App() {
 
    const [files, setFiles] = useState<File[]>();
 
-   const [download, setDownload] = useState<{
-      url: string;
-      name: string;
-   } | null>(null);
+   const [download, setDownload] = useState<
+      {
+         url: string;
+         name: string;
+      }[]
+   >([]);
    const channelRef = useRef<RTCDataChannel | null>(null);
    const offeredRef = useRef<File[]>([]);
 
@@ -74,7 +76,8 @@ function App() {
                            setStatus("Transfer failed: file incomplete");
                            break;
                         }
-                        setDownload({ url: URL.createObjectURL(blob), name: safeName(file.name) });
+                        const url = URL.createObjectURL(blob);
+                        setDownload((prev) => [...prev, { url, name: safeName(file.name) }]);
                         setStatus(`Received ${file.name}`);
                         break;
                      default:
@@ -204,13 +207,14 @@ function App() {
             <input
                type="file"
                onChange={(e) => {
-                  const file = e.target.files?.[0];
+                  const file = e.target.files;
                   if (file) {
-                     const selectedFiles = [file];
-                     setFiles(selectedFiles);
-                     setManifest(createManifest(selectedFiles));
+                     const selectedFiles = file;
+                     setFiles(Object.values(file));
+                     setManifest(createManifest(Object.values(selectedFiles)));
                   }
                }}
+               multiple
             />
          )}
          {files !== undefined && isHost && (
@@ -258,11 +262,31 @@ function App() {
                {Math.round(progress * 100)}%
             </p>
          )}
-         {download && (
-            <a href={download.url} download={download.name}>
-               Save {download.name}
-            </a>
+         {!isHost && download.length > 1 && (
+            <input
+               type="button"
+               value="Save all"
+               onClick={() => {
+                  download.forEach((d, i) =>
+                     setTimeout(
+                        () =>
+                           Object.assign(document.createElement("a"), {
+                              href: d.url,
+                              download: d.name
+                           }).click(),
+                        i * 200
+                     )
+                  );
+               }}
+            />
          )}
+         {download.map((d) => (
+            <p key={d.url}>
+               <a href={d.url} download={d.name}>
+                  Save {d.name}
+               </a>
+            </p>
+         ))}
       </>
    );
 }
