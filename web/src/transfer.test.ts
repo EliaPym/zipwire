@@ -33,7 +33,8 @@ test.each([
    [0, 0],
    [1, 1],
    [CHUNK_SIZE, 1],
-   [CHUNK_SIZE + 1, 2]
+   [CHUNK_SIZE + 1, 2],
+   [3 * CHUNK_SIZE + 7, 4] // four chunks, last is partial
 ])("a %i-byte file goes out as %i chunks and comes back intact", async (size, chunks) => {
    const bytes = new Uint8Array(size).map((_, i) => i % 251);
    const { rtc, sent } = testChannel();
