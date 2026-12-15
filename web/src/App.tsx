@@ -31,6 +31,7 @@ function App() {
    const channelRef = useRef<RTCDataChannel | null>(null);
    const offeredRef = useRef<File[]>([]);
    const pendingRef = useRef(0);
+   const acceptedRef = useRef(false);
 
    const [manifest, setManifest] = useState<Manifest>();
 
@@ -68,6 +69,7 @@ function App() {
                   let d = parsePayload(msg.data);
                   switch (d?.t) {
                      case "manifest":
+                        acceptedRef.current = false;
                         setManifest(d);
                         expected = d.files;
                         setStatus(`Manifest received.`);
@@ -90,10 +92,11 @@ function App() {
                         break;
                   }
                } else {
-                  received.push(msg.data);
                   const file = expected.find((f) => f.fileID === unframe(msg.data)?.fileID);
-                  if (file !== undefined)
-                     setProgress(Math.min(1, received.length / chunkCount(file.size)));
+                  if (!acceptedRef.current || !file || received.length >= chunkCount(file.size))
+                     return;
+                  received.push(msg.data);
+                  setProgress(received.length / chunkCount(file.size));
                }
             });
          });
@@ -252,6 +255,7 @@ function App() {
                   type="button"
                   value="Start Download"
                   onClick={() => {
+                     acceptedRef.current = true;
                      const fileIDs: number[] = manifest.files.map((f) => f.fileID);
                      channelRef.current?.send(JSON.stringify({ t: "accept", fileIDs: fileIDs }));
                   }}
