@@ -47,7 +47,13 @@ function App() {
          send(isHost ? { t: "create", room: roomID } : { t: "join", room: roomID });
       });
 
-      const peerConnection = new RTCPeerConnection();
+      const peerConnection = new RTCPeerConnection({
+         iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+
+      peerConnection.addEventListener("connectionstatechange", () => {
+         if (peerConnection.connectionState === "failed") setStatus("Connection failed");
+      });
 
       if (!isHost) {
          peerConnection.addEventListener("datachannel", (e) => {
