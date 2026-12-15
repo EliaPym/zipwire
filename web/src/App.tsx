@@ -30,6 +30,7 @@ function App() {
    >([]);
    const channelRef = useRef<RTCDataChannel | null>(null);
    const offeredRef = useRef<File[]>([]);
+   const pendingRef = useRef(0);
 
    const [manifest, setManifest] = useState<Manifest>();
 
@@ -65,8 +66,6 @@ function App() {
                         expected = d.files;
                         setStatus(`Manifest received.`);
                         break;
-                     case "file-ok":
-                     // todo
                      case "file-end":
                         if (!("fileID" in d) || !("chunks" in d)) break;
                         const file = expected.find((f) => f.fileID === d.fileID);
@@ -79,6 +78,7 @@ function App() {
                         const url = URL.createObjectURL(blob);
                         setDownload((prev) => [...prev, { url, name: safeName(file.name) }]);
                         setStatus(`Received ${file.name}`);
+                        channel.send(JSON.stringify({ t: "file-ok", fileID: file.fileID }));
                         break;
                      default:
                         break;
@@ -129,6 +129,7 @@ function App() {
                      case "accept":
                         const offered = offeredRef.current;
                         offeredRef.current = [];
+                        pendingRef.current = d.fileIDs.filter((id) => offered[id]).length;
                         setStatus("Sending files");
                         try {
                            for (const id of d.fileIDs) {
@@ -138,6 +139,13 @@ function App() {
                         } catch (err) {
                            setStatus(`Send failed: ${err instanceof Error ? err.message : err}`);
                         }
+                        break;
+                     case "file-ok":
+                        setStatus(
+                           --pendingRef.current > 0
+                              ? `${pendingRef.current} file(s) left to confirm`
+                              : "All files delivered"
+                        );
                         break;
                      default:
                         break;
