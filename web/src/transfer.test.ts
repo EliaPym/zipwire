@@ -86,9 +86,13 @@ test.each([
    expect(parsePayload(JSON.stringify(msg))).toEqual(msg);
 });
 
-const file = { id: 0, name: "a", size: 1, type: "" };
+const file = { fileID: 0, name: "a", size: 1, type: "" };
 const manifest = (files: unknown[]) =>
-   JSON.stringify({ t: "manifest", id: 0, files, chunkSize: CHUNK_SIZE });
+   JSON.stringify({ t: "manifest", transferID: 0, files, chunkSize: CHUNK_SIZE });
+
+test("manifest builder creates valid manifest", () => {
+   expect(parsePayload(manifest([file]))).not.toBeNull();
+});
 
 test.each([
    "nope",
