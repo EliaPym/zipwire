@@ -22,12 +22,16 @@ function App() {
 
    const [files, setFiles] = useState<File[]>();
 
-   const [download, setDownload] = useState<{
-      url: string;
-      name: string;
-   } | null>(null);
+   const [download, setDownload] = useState<
+      {
+         url: string;
+         name: string;
+      }[]
+   >([]);
    const channelRef = useRef<RTCDataChannel | null>(null);
    const offeredRef = useRef<File[]>([]);
+   const pendingRef = useRef(0);
+   const acceptedRef = useRef(false);
 
    const [manifest, setManifest] = useState<Manifest>();
 
@@ -44,7 +48,13 @@ function App() {
          send(isHost ? { t: "create", room: roomID } : { t: "join", room: roomID });
       });
 
-      const peerConnection = new RTCPeerConnection();
+      const peerConnection = new RTCPeerConnection({
+         iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+
+      peerConnection.addEventListener("connectionstatechange", () => {
+         if (peerConnection.connectionState === "failed") setStatus("Connection failed");
+      });
 
       if (!isHost) {
          peerConnection.addEventListener("datachannel", (e) => {
@@ -59,12 +69,11 @@ function App() {
                   let d = parsePayload(msg.data);
                   switch (d?.t) {
                      case "manifest":
+                        acceptedRef.current = false;
                         setManifest(d);
                         expected = d.files;
                         setStatus(`Manifest received.`);
                         break;
-                     case "file-ok":
-                     // todo
                      case "file-end":
                         if (!("fileID" in d) || !("chunks" in d)) break;
                         const file = expected.find((f) => f.fileID === d.fileID);
@@ -74,17 +83,20 @@ function App() {
                            setStatus("Transfer failed: file incomplete");
                            break;
                         }
-                        setDownload({ url: URL.createObjectURL(blob), name: safeName(file.name) });
+                        const url = URL.createObjectURL(blob);
+                        setDownload((prev) => [...prev, { url, name: safeName(file.name) }]);
                         setStatus(`Received ${file.name}`);
+                        channel.send(JSON.stringify({ t: "file-ok", fileID: file.fileID }));
                         break;
                      default:
                         break;
                   }
                } else {
-                  received.push(msg.data);
                   const file = expected.find((f) => f.fileID === unframe(msg.data)?.fileID);
-                  if (file !== undefined)
-                     setProgress(Math.min(1, received.length / chunkCount(file.size)));
+                  if (!acceptedRef.current || !file || received.length >= chunkCount(file.size))
+                     return;
+                  received.push(msg.data);
+                  setProgress(received.length / chunkCount(file.size));
                }
             });
          });
@@ -126,6 +138,7 @@ function App() {
                      case "accept":
                         const offered = offeredRef.current;
                         offeredRef.current = [];
+                        pendingRef.current = d.fileIDs.filter((id) => offered[id]).length;
                         setStatus("Sending files");
                         try {
                            for (const id of d.fileIDs) {
@@ -135,6 +148,13 @@ function App() {
                         } catch (err) {
                            setStatus(`Send failed: ${err instanceof Error ? err.message : err}`);
                         }
+                        break;
+                     case "file-ok":
+                        setStatus(
+                           --pendingRef.current > 0
+                              ? `${pendingRef.current} file(s) left to confirm`
+                              : "All files delivered"
+                        );
                         break;
                      default:
                         break;
@@ -204,13 +224,14 @@ function App() {
             <input
                type="file"
                onChange={(e) => {
-                  const file = e.target.files?.[0];
+                  const file = e.target.files;
                   if (file) {
-                     const selectedFiles = [file];
-                     setFiles(selectedFiles);
-                     setManifest(createManifest(selectedFiles));
+                     const selectedFiles = file;
+                     setFiles(Object.values(file));
+                     setManifest(createManifest(Object.values(selectedFiles)));
                   }
                }}
+               multiple
             />
          )}
          {files !== undefined && isHost && (
@@ -234,6 +255,7 @@ function App() {
                   type="button"
                   value="Start Download"
                   onClick={() => {
+                     acceptedRef.current = true;
                      const fileIDs: number[] = manifest.files.map((f) => f.fileID);
                      channelRef.current?.send(JSON.stringify({ t: "accept", fileIDs: fileIDs }));
                   }}
@@ -258,11 +280,31 @@ function App() {
                {Math.round(progress * 100)}%
             </p>
          )}
-         {download && (
-            <a href={download.url} download={download.name}>
-               Save {download.name}
-            </a>
+         {!isHost && download.length > 1 && (
+            <input
+               type="button"
+               value="Save all"
+               onClick={() => {
+                  download.forEach((d, i) =>
+                     setTimeout(
+                        () =>
+                           Object.assign(document.createElement("a"), {
+                              href: d.url,
+                              download: d.name
+                           }).click(),
+                        i * 200
+                     )
+                  );
+               }}
+            />
          )}
+         {download.map((d) => (
+            <p key={d.url}>
+               <a href={d.url} download={d.name}>
+                  Save {d.name}
+               </a>
+            </p>
+         ))}
       </>
    );
 }

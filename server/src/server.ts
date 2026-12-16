@@ -15,9 +15,14 @@ function otherMember(room: Room, ws: WebSocket) {
    return undefined;
 }
 
-const wss = new WebSocketServer({ port: 8080, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ host: "127.0.0.1", port: 8080, maxPayload: 16 * 1024 });
 
-console.log("Signalling server running: ws://localhost:8080");
+// 30 second ping to stop Nginx closing WebSocket
+setInterval(() => {
+   wss.clients.forEach((ws) => ws.ping());
+}, 30_000);
+
+console.log(`Signalling server running: ws://${wss.options.host}:${wss.options.port}`);
 
 wss.on("connection", (ws: WebSocket) => {
    ws.on("error", (err) => {
