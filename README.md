@@ -1,6 +1,6 @@
 # zipwire
 
-![GitHub Tag](https://img.shields.io/github/v/tag/eliapym/zipwire?include_prereleases&color=blue)
+![GitHub Tag](https://img.shields.io/github/v/tag/eliapym/zipwire?include_prereleases&color=orange)
 [![CI](https://github.com/EliaPym/zipwire/actions/workflows/ci.yml/badge.svg)](https://github.com/EliaPym/zipwire/actions/workflows/ci.yml)
 ![Static Badge](https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat&logo=typescript&logoColor=white)
 ![Static Badge](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=white)
@@ -14,16 +14,16 @@ No data is routed through the server, and WebRTC encrypts every data packet.
 <!-- markdownlint-disable MD033 -->
 <table>
     <tr>
-        <td> $\color{red}{\text{✖}}$ <b> No Signups</b></td>
-        <td> $\color{green}{\text{✔}}$ <b> Transfer is fully peer-to-peer</b></td>
+        <td> $\color{#ff0000}{\text{✖}}$ <b> No Signups</b></td>
+        <td> $\color{#00ff00}{\text{✔}}$ <b> Transfer is fully peer-to-peer</b></td>
     </tr>
     <tr>
-        <td> $\color{red}{\text{✖}}$ <b> No Transfer Limit</b></td>
-        <td> $\color{green}{\text{✔}}$ <b> Safe and Secure</b></td>
+        <td> $\color{#ff0000}{\text{✖}}$ <b> No Transfer Limit</b></td>
+        <td> $\color{#00ff00}{\text{✔}}$ <b> Safe and Secure</b></td>
     </tr>
     <tr>
-        <td> $\color{red}{\text{✖}}$ <b> No Personal Data Touches the Server</b></td>
-        <td> $\color{green}{\text{✔}}$ <b> Completely Free to Use</b></td>
+        <td> $\color{#ff0000}{\text{✖}}$ <b> No Personal Data Touches the Server</b></td>
+        <td> $\color{#00ff00}{\text{✔}}$ <b> Completely Free to Use</b></td>
     </tr>
 </table>
 
@@ -119,7 +119,46 @@ zipwire/
 
 ### Prerequisites
 
+- Node.js `24+`
+- npm (included with Node.js)
+- A browser such as Chrome, Edge, Firefox, or Safari
+
 ### Run It Locally
+
+1. Clone the repo and install dependancies
+
+    ```bash
+    git clone https://github.com/EliaPym/zipwire.git
+    cd zipwire
+    npm install
+    ```
+
+2. Start the signalling server
+
+    ```bash
+    node server/src/server.ts
+    # Signalling server running: ws://127.0.0.1:8080
+    ```
+
+3. In a second terminal, run the web app
+
+    ```bash
+    npm run dev -w web -- --host
+    # ➜  Local:   https://localhost:5173/
+    # ➜  Network: https://192.168.0.1:5173/
+    ```
+
+4. Open the webpage
+
+    - Open <https://localhost:5173>. This tab is the host.
+    - Open the link in a new tab. This tab is the receiver.
+    - Once both tabs read *Channel Open* you can begin the transfer
+    - On the host tab, select a file and confirm
+    - On the receiver tab, accept the transfer
+    - Click *Start Download* and then save the files
+
+> [!NOTE]
+> The dev server uses a self-signed HTTPS certificate, so your browser will show a warning the first time. That's expected locally. HTTPS also lets you test from another device on the same network, such as your phone: open the **Network** URL that Vite prints.
 
 ## Roadmap
 
