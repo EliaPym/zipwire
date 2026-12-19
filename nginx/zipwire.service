@@ -1,0 +1,22 @@
+# Config created with Flavio's Config Generator
+# https://flaviocopes.com/pm2/#tool-systemd-generator
+
+[Unit]
+Description=zipwire service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /srv/zipwire/server/src/server.ts
+WorkingDirectory=/srv/zipwire
+User=appuser
+Restart=always
+RestartSec=3
+
+# Basic sandboxing
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
